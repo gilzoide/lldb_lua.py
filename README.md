@@ -22,3 +22,4 @@ You can also add the command above to your `~/.lldbinit` to load it automaticall
 ## Commands
 - `lua backtrace` or `lua bt`: Prints the backtrace got using `luaL_getbacktrace`
 - `lua stack`: Prints all values in the current Lua stack
+- `lua expr [...]`: Evaluates Lua code and print returned values (REPL)

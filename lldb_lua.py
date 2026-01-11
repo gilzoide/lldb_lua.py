@@ -9,6 +9,7 @@ Loading the module (for example inside ~/.lldbinit):
 Commands:
   lua (backtrace | bt)       Prints Lua backtrace got from luaL_traceback
   lua stack                  Prints Lua stack values, from top to bottom
+  lua expr [...]             Evaluates Lua code and print returned values (REPL)
 """
 
 import json
@@ -32,6 +33,15 @@ LUA_ERRRUN = 2
 LUA_ERRSYNTAX = 3
 LUA_ERRMEM = 4
 LUA_ERRERR = 5
+
+ERROR_MESSAGES = {
+    LUA_OK: "ok",
+    LUA_YIELD: "yielded",
+    LUA_ERRRUN: "runtime error",
+    LUA_ERRSYNTAX: "syntax error",
+    LUA_ERRMEM: "memory error",
+    LUA_ERRERR: "error in error handler",
+}
 
 
 class ExpressionError(Exception):
@@ -112,6 +122,32 @@ class LuaState:
             self._evaluate_void("luaL_traceback", self, message, level)
             return self.tostring(-1)
 
+    def dostring(self, script: str):
+        with self:
+            # support for "= value" idiom from Lua 5.1 REPL
+            script = script.lstrip('=')
+
+            load_status = int(self._evaluate("luaL_loadstring", f"return {script}").value)
+            if load_status != LUA_OK:
+                load_status = int(self._evaluate("luaL_loadstring", script).value)
+
+            if load_status == LUA_OK:
+                previous_top = self.gettop() - 1
+                call_status = self.pcall(0, -1)
+                if call_status == LUA_OK:
+                    if self.gettop() - previous_top == 1:
+                        print(self.describe(-1))
+                    else:
+                        for i in range(previous_top + 1, self.gettop() + 1):
+                            print(f"[{i - previous_top}] {self.describe(i)}")
+                else:
+                    error = self.tostring(-1)
+                    print(f"Error: {error}")
+            else:
+                error = self.tostring(-1)
+                print(f"Error: {error}")
+
+
     def __enter__(self):
         self.reset_top.append(self.gettop())
 
@@ -190,8 +226,19 @@ def print_stack(debugger, command, exe_ctx, result, internal_dict):
             print(f"[{i}] {lua_state.describe(i)}")
 
 
+def evaluate(debugger, command, exe_ctx, result, internal_dict):
+    lua_state_val = _find_luastate(exe_ctx)
+    if not lua_state_val:
+        print("No lua_State found")
+        return
+
+    lua_state = LuaState(lua_state_val)
+    lua_state.dostring(command)
+
+
 def __lldb_init_module(debugger, internal_dict):
     debugger.HandleCommand('command container add -h "Commands for debugging the currently running lua_State" lua')
     debugger.HandleCommand('command script add -f lldb_lua.print_backtrace -h "Print backtrace of Lua" lua backtrace')
     debugger.HandleCommand('command script add -f lldb_lua.print_backtrace -h "Print backtrace of Lua" lua bt')
     debugger.HandleCommand('command script add -f lldb_lua.print_stack -h "Print values in the Lua stack" lua stack')
+    debugger.HandleCommand('command script add -f lldb_lua.evaluate -h "Evaluate Lua expression and print its result" lua expr')
