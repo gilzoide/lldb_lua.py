@@ -1,7 +1,7 @@
 """
 LLDB module for debugging Lua states.
 
-The commands use the first lua_State found as function argument in the current thread's stack.
+Currently all commands use the first `lua_State` found as function argument in the current thread's stack.
 
 Loading the module (for example inside ~/.lldbinit):
   command script import /path/to/lldb_lua.py
@@ -39,8 +39,7 @@ class ExpressionError(Exception):
 
 
 class LuaState:
-    def __init__(self, exe_ctx, lua_state_val):
-        self.exe_ctx = exe_ctx
+    def __init__(self, lua_state_val):
         self.lua_state_val = lua_state_val
         self.lua_state = f"(lua_State*){lua_state_val.value}"
         self.reset_top = []
@@ -164,7 +163,7 @@ def print_backtrace(debugger, command, exe_ctx, result, internal_dict):
         print("No lua_State found")
         return
 
-    lua_state = LuaState(exe_ctx, lua_state_val)
+    lua_state = LuaState(lua_state_val)
     with lua_state:
         traceback = lua_state.traceback()
         print(traceback)
@@ -176,7 +175,7 @@ def print_stack(debugger, command, exe_ctx, result, internal_dict):
         print("No lua_State found")
         return
 
-    lua_state = LuaState(exe_ctx, lua_state_val)
+    lua_state = LuaState(lua_state_val)
     with lua_state:
         for i in range(lua_state.gettop(), 0, -1):
             print(f"[{i}] {lua_state.describe(i)}")
@@ -184,6 +183,6 @@ def print_stack(debugger, command, exe_ctx, result, internal_dict):
 
 def __lldb_init_module(debugger, internal_dict):
     debugger.HandleCommand('command container add -h "Commands for debugging the currently running lua_State" lua')
-    debugger.HandleCommand('command script add -f lua_stack.print_backtrace -h "Print backtrace of Lua" lua backtrace')
-    debugger.HandleCommand('command script add -f lua_stack.print_backtrace -h "Print backtrace of Lua" lua bt')
-    debugger.HandleCommand('command script add -f lua_stack.print_stack -h "Print values in the Lua stack" lua stack')
+    debugger.HandleCommand('command script add -f lldb_lua.print_backtrace -h "Print backtrace of Lua" lua backtrace')
+    debugger.HandleCommand('command script add -f lldb_lua.print_backtrace -h "Print backtrace of Lua" lua bt')
+    debugger.HandleCommand('command script add -f lldb_lua.print_stack -h "Print values in the Lua stack" lua stack')
