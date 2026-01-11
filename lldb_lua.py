@@ -68,6 +68,14 @@ class LuaState:
     def topointer(self, index: int) -> str:
         return self._evaluate("lua_topointer", index).value
 
+    def absindex(self, index: int) -> int:
+        try:
+            return int(self._evaluate("lua_absindex", index).value)
+        except:
+            if index < 0 and index > -1000:
+                index += self.gettop() + 1
+            return index
+
     def pcall(self, num_args: int, num_ret: int) -> int:
         try:
             return int(self._evaluate("lua_pcallk", num_args, num_ret, 0, 0, None).value)
@@ -75,6 +83,7 @@ class LuaState:
             return int(self._evaluate("lua_pcall", num_args, num_ret, 0).value)
 
     def describe(self, index: int) -> str:
+        index = self.absindex(index)
         lua_type = self.gettype(index)
         if lua_type in [LUA_TNONE, LUA_TNIL]:
             return "nil"
@@ -115,7 +124,6 @@ class LuaState:
         c_args = self._args_to_c(self, *args)
         value = self.lua_state_val.frame.EvaluateExpression(f"{capi}({', '.join(c_args)})")
         if value.error and value.error.type > 0:
-            print("Error: ", value.error, value.error.type, value.error.value)
             raise ExpressionError(value.error.description)
         return value
 
@@ -137,6 +145,7 @@ class LuaState:
 
     def _apply_tostring(self, index: int) -> str:
         with self:
+            index = self.absindex(index)
             has_tostring = int(self._evaluate("luaL_getmetafield", index, "__tostring").value)
             if has_tostring:
                 self._evaluate_void("lua_pushvalue", index)
